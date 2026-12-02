@@ -1,5 +1,6 @@
 
 import json
+import os
 from pathlib import Path
 from datetime import datetime, timezone
 
@@ -7,20 +8,11 @@ from datetime import datetime, timezone
 class CheckpointManager:
 
     def __init__(self, checkpoint_dir):
-
         self.checkpoint_dir = Path(checkpoint_dir)
-
-        self.checkpoint_dir.mkdir(
-            parents=True,
-            exist_ok=True
-        )
+        self.checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
     def get_checkpoint_path(self, profile_identifier):
-
-        return (
-            self.checkpoint_dir /
-            f"{profile_identifier}_checkpoint.json"
-        )
+        return self.checkpoint_dir / f"{profile_identifier}_checkpoint.json"
 
     def save(
         self,
@@ -30,7 +22,9 @@ class CheckpointManager:
         scroll_count=0,
         last_post_key=None,
         discovered_count=0,
-        extracted_count=0
+        extracted_count=0,
+        last_scroll_top=0,
+        consecutive_empty_scrolls=0
     ):
 
         checkpoint = {
@@ -41,37 +35,25 @@ class CheckpointManager:
             "last_post_key": last_post_key,
             "discovered_count": discovered_count,
             "extracted_count": extracted_count,
-            "updated_at": datetime.now(
-                timezone.utc
-            ).isoformat()
+            "last_scroll_top": last_scroll_top,
+            "consecutive_empty_scrolls": consecutive_empty_scrolls,
+            "updated_at": datetime.now(timezone.utc).isoformat()
         }
 
-        path = self.get_checkpoint_path(
-            profile_identifier
-        )
-
+        path = self.get_checkpoint_path(profile_identifier)
         temp_path = path.with_suffix(".tmp")
 
         with open(temp_path, "w", encoding="utf-8") as file:
-
-            json.dump(
-                checkpoint,
-                file,
-                indent=4,
-                ensure_ascii=False
-            )
-
+            json.dump(checkpoint, file, indent=4, ensure_ascii=False)
             file.flush()
+            os.fsync(file.fileno())
 
         temp_path.replace(path)
 
         return checkpoint
 
     def load(self, profile_identifier):
-
-        path = self.get_checkpoint_path(
-            profile_identifier
-        )
+        path = self.get_checkpoint_path(profile_identifier)
 
         if not path.exists():
             return None
@@ -80,10 +62,7 @@ class CheckpointManager:
             return json.load(file)
 
     def delete(self, profile_identifier):
-
-        path = self.get_checkpoint_path(
-            profile_identifier
-        )
+        path = self.get_checkpoint_path(profile_identifier)
 
         if path.exists():
             path.unlink()

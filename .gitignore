@@ -1,39 +1,30 @@
-# Virtual environments
+# Python
 venv/
-.venv/
-env/
-
-# Python cache and test artifacts
 __pycache__/
-*.py[cod]
+*.pyc
 .pytest_cache/
 
-# Environment variables and secrets
+# Environment and credentials
 .env
 .env.*
 !.env.example
+cookies.json
+*.pem
 
-# Browser sessions and credentials
+# Browser sessions
 .browser_profile/
+browser_profile/
+session/
 
-# Runtime data, databases, logs
-data/*
-!data/sample/
+# Logs and temporary files
 logs/
-*.db
-*.db-journal
+*.log
 
-# Keep sample JSON files
-!data/sample/*.json
+# Generated data and media
+data/
+storage/
+diagnostics/
+screenshots/
 
-# IDE and OS files
-.DS_Store
-.vscode/
-.idea/
-
-# Temporary and backup files
-*.tmp
-*.save
-*_backup.py
-*_before_sections.py
-main_before_sections.py
+# Local archives
+*.zip

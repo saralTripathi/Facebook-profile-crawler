@@ -165,6 +165,40 @@ class PostCrawler:
     # Load and save section-specific progress
     # ---------------------------------------------------------
 
+    def get_resume_checkpoint(self):
+        """Load a valid checkpoint for the current profile section."""
+        checkpoint = self.checkpoint_manager.load(
+            self.checkpoint_identifier
+        )
+
+        if not checkpoint:
+            print("No previous checkpoint found. Starting from the beginning.")
+            return None
+
+        if checkpoint.get("profile_url") != self.profile_url:
+            print("Checkpoint URL mismatch. Starting from the beginning.")
+            return None
+
+        status = checkpoint.get("crawl_status")
+
+        if status not in (
+            "in_progress",
+            "interrupted",
+            "feed_stalled",
+            "no_new_records",
+            "scroll_limit_reached",
+        ):
+            print("Previous crawl was not interrupted. Starting a fresh pass.")
+            return None
+
+        print("\n========== RESUME CHECKPOINT ==========")
+        print("Previous scroll count:", checkpoint.get("scroll_count", 0))
+        print("Previous records:", checkpoint.get("extracted_count", 0))
+        print("Last record key:", checkpoint.get("last_post_key"))
+        print("=======================================")
+
+        return checkpoint
+
     def load_previous_data(self):
         # Earlier crawler versions stored Posts and Reel cards together in
         # posts.json. Split those legacy records logically without deleting
@@ -223,7 +257,10 @@ class PostCrawler:
             print(f"Could not load {self.posts_file.name}:", error)
             raise
 
-    def save_progress(self, scroll_count, status):
+    
+    def save_progress(self, scroll_count, status,
+                      consecutive_empty_scrolls=0):
+
         self.json_exporter.export_posts(
             self.posts,
             filename=self.posts_file.name,
@@ -231,14 +268,26 @@ class PostCrawler:
 
         if self.pending_db_posts:
             changed_records = list(self.pending_db_posts.values())
+
             self.database.save_posts(
                 self.profile_identifier,
                 changed_records,
             )
+
             print("Database records processed:", len(changed_records))
             self.pending_db_posts.clear()
 
-        last_record_key = self.get_post_key(self.posts[-1]) if self.posts else None
+        last_record_key = (
+            self.get_post_key(self.posts[-1])
+            if self.posts else None
+        )
+
+        try:
+            scroll_state = self.get_scroll_state()
+            last_scroll_top = scroll_state.get("top", 0)
+        except Exception:
+            last_scroll_top = 0
+
         self.checkpoint_manager.save(
             profile_identifier=self.checkpoint_identifier,
             profile_url=self.profile_url or self.page.url,
@@ -247,8 +296,12 @@ class PostCrawler:
             last_post_key=last_record_key,
             discovered_count=len(self.seen),
             extracted_count=len(self.posts),
+            last_scroll_top=last_scroll_top,
+            consecutive_empty_scrolls=consecutive_empty_scrolls,
         )
+
         print("Checkpoint saved:", self.checkpoint_file)
+
 
     # ---------------------------------------------------------
     # Section-specific extraction
@@ -310,36 +363,50 @@ class PostCrawler:
     # Scrolling
     # ---------------------------------------------------------
 
+    
     def get_scroll_state(self, target=None):
         if target is None:
             return self.page.evaluate("""() => ({
                 kind: 'window',
                 top: window.scrollY,
-                documentHeight: document.documentElement.scrollHeight
+                documentHeight: document.documentElement.scrollHeight,
+                viewportHeight: window.innerHeight,
+                scrollHeight: document.documentElement.scrollHeight
             })""")
 
         return target.evaluate("""element => {
             let node = element;
+
             while (node && node !== document.body) {
                 const style = getComputedStyle(node);
-                const scrollable = ['auto', 'scroll'].includes(style.overflowY)
-                    && node.scrollHeight > node.clientHeight + 50;
+                const scrollable =
+                    ['auto', 'scroll'].includes(style.overflowY) &&
+                    node.scrollHeight > node.clientHeight + 50;
+
                 if (scrollable) {
                     return {
                         kind: 'container',
                         top: node.scrollTop,
-                        documentHeight: document.documentElement.scrollHeight
+                        documentHeight: document.documentElement.scrollHeight,
+                        viewportHeight: node.clientHeight,
+                        scrollHeight: node.scrollHeight
                     };
                 }
+
                 node = node.parentElement;
             }
+
             return {
                 kind: 'window',
                 top: window.scrollY,
-                documentHeight: document.documentElement.scrollHeight
+                documentHeight: document.documentElement.scrollHeight,
+                viewportHeight: window.innerHeight,
+                scrollHeight: document.documentElement.scrollHeight
             };
         }""")
 
+
+    
     def scroll_feed_container(self):
         if self.section == "posts":
             candidates = self.page.locator('[role="article"]')
@@ -348,6 +415,7 @@ class PostCrawler:
 
         target = None
         box = None
+
         if candidates.count() > 0:
             target = candidates.first
             box = target.bounding_box()
@@ -355,8 +423,8 @@ class PostCrawler:
         if box:
             x = box["x"] + box["width"] / 2
             y = box["y"] + box["height"] / 2
-            print(f"Scrolling using a visible {self.section} item.")
             before = self.get_scroll_state(target)
+            print(f"Scrolling using a visible {self.section} item.")
         else:
             target = None
             viewport = self.page.evaluate(
@@ -367,22 +435,78 @@ class PostCrawler:
             before = self.get_scroll_state()
             print("No section item found; scrolling the page viewport.")
 
+        initial_count = candidates.count()
+
         self.page.mouse.move(x, y)
         self.page.mouse.wheel(0, 700)
-        self.page.wait_for_timeout(3000)
 
-        after = self.get_scroll_state(target)
-        moved = before["kind"] == after["kind"] and after["top"] > before["top"]
+        # Allow lazy-loaded content to appear.
+        after = before
+        current_count = initial_count
+        progressed = False
+
+        for attempt in range(12):
+            self.page.wait_for_timeout(500)
+
+            after = self.get_scroll_state(target)
+            current_count = candidates.count()
+
+            position_changed = after["top"] > before["top"]
+            height_changed = (
+                after["documentHeight"] > before["documentHeight"]
+                or after["scrollHeight"] > before["scrollHeight"]
+            )
+            count_changed = current_count > initial_count
+
+            if position_changed or height_changed or count_changed:
+                progressed = True
+                break
+
+        near_bottom = (
+            after["top"] + after["viewportHeight"]
+            >= after["scrollHeight"] - 100
+        )
+
         print("Scroll state before:", before)
         print("Scroll state after:", after)
-        print("Scroll movement detected:", moved)
+        print("Items before:", initial_count)
+        print("Items after:", current_count)
+        print("Scroll progress detected:", progressed)
+        print("Near bottom:", near_bottom)
 
         return {
             "previousTop": before["top"],
             "currentTop": after["top"],
             "scrollKind": after["kind"],
-            "moved": moved,
+            "moved": progressed,
+            "near_bottom": near_bottom,
+            "item_count_before": initial_count,
+            "item_count_after": current_count,
         }
+
+
+    def scroll_with_retries(self, max_retries=2):
+        """Retry a stalled scroll a small number of times with longer waits.
+
+        A retry is not an attempt to bypass platform controls. It only allows
+        ordinary lazy-loaded page content additional time to render.
+        """
+        for attempt in range(max_retries + 1):
+            self.check_access()
+            result = self.scroll_feed_container()
+
+            if result.get("moved"):
+                return result
+
+            if attempt < max_retries:
+                wait_ms = 1500 * (attempt + 1)
+                print(
+                    f"Scroll did not progress. Waiting {wait_ms} ms "
+                    f"before retry {attempt + 1}/{max_retries}."
+                )
+                self.page.wait_for_timeout(wait_ms)
+
+        return result
 
     def inspect_after_scroll(self):
         if self.section != "posts":
@@ -411,18 +535,83 @@ class PostCrawler:
                 "Facebook access restriction encountered. Stopping this crawl."
             )
 
+    def restore_feed_position(self, checkpoint):
+        """
+        Re-establish the previous feed position by replaying saved scrolls.
+
+        This is best-effort recovery because Facebook can change feed content
+        between sessions.
+        """
+        if not checkpoint:
+            return 0
+
+        previous_scrolls = max(
+            0,
+            int(checkpoint.get("scroll_count", 0))
+        )
+
+        if previous_scrolls == 0:
+            return 0
+
+        print(
+            f"\nRe-establishing previous feed position: "
+            f"{previous_scrolls} scrolls"
+        )
+
+        restored = 0
+
+        for index in range(previous_scrolls):
+            self.check_access()
+
+            try:
+                scroll_info = self.scroll_feed_container()
+
+                if not scroll_info["moved"]:
+                    print(
+                        "Could not restore the full previous position. "
+                        "Feed stopped moving at replay step",
+                        index + 1,
+                    )
+                    break
+
+                restored += 1
+
+            except Exception as error:
+                print("Feed recovery interrupted:", error)
+                break
+
+        print(
+            f"Feed position recovery: {restored}/{previous_scrolls} "
+            "scrolls replayed."
+        )
+
+        return restored
+
+    
     def crawl(self, profile_url, max_scrolls=20, section="posts"):
-        """Crawl one section. Call once with section='posts' and once with 'reels'."""
+        """Crawl a visible profile section with best-effort checkpoint recovery.
+
+        scroll_count represents successful feed scrolls, not extraction cycles.
+        Completion is deliberately not inferred from a stalled feed or a
+        configured scroll limit.
+        """
+        if not isinstance(max_scrolls, int) or max_scrolls < 0:
+            raise ValueError("max_scrolls must be a non-negative integer")
+
         self.configure_section(section)
         self.profile_url = self.build_section_url(profile_url, section)
 
-        print(f"\nStarting {section} crawl for {self.profile_identifier}")
+        print(f"\\nStarting {section} crawl for {self.profile_identifier}")
         print("Section URL:", self.profile_url)
+
         scroll_count = 0
         crawl_status = "interrupted"
+        consecutive_empty_scrolls = 0
 
         try:
             self.load_previous_data()
+            checkpoint = self.get_resume_checkpoint()
+
             self.page.goto(
                 self.profile_url,
                 wait_until="domcontentloaded",
@@ -431,9 +620,10 @@ class PostCrawler:
             self.page.wait_for_timeout(3000)
             self.check_access()
 
-            print("\n========== PAGE DIAGNOSTICS ==========")
+            print("\\n========== PAGE DIAGNOSTICS ==========")
             print("Current page URL:", self.page.url)
             print("Page title:", self.page.title())
+
             if section == "posts":
                 print(
                     "Article containers:",
@@ -448,61 +638,120 @@ class PostCrawler:
                 )
             print("======================================")
 
-            no_new_records = 0
-            for scroll_count in range(1, max_scrolls + 1):
-                print(
-                    f"\n========== {section.upper()} SCROLL "
-                    f"ITERATION {scroll_count} =========="
+            if checkpoint:
+                scroll_count = self.restore_feed_position(checkpoint)
+                consecutive_empty_scrolls = max(
+                    0, int(checkpoint.get("consecutive_empty_scrolls", 0))
                 )
-                added = self.extract_current_section()
-                print("New records this iteration:", added)
-                no_new_records = no_new_records + 1 if added == 0 else 0
-                print("Total unique section records:", len(self.posts))
-                self.save_progress(scroll_count, "in_progress")
 
-                if no_new_records >= 3:
+                # If recovery could not replay all saved scrolls, continue
+                # from the position actually restored, not the old count.
+                expected_scrolls = max(0, int(checkpoint.get("scroll_count", 0)))
+                if scroll_count < expected_scrolls:
                     print(
-                        "No new records after 3 iterations. "
-                        "Stopping visible-range crawl."
+                        "Checkpoint position was only partially restored. "
+                        "Continuing from the restored visible position."
                     )
+
+            # Extract the currently visible batch, then scroll. This makes
+            # the checkpoint count consistently represent successful scrolls.
+            while scroll_count < max_scrolls:
+                self.check_access()
+
+                print(
+                    f"\\n========== {section.upper()} "
+                    f"AFTER {scroll_count}/{max_scrolls} SCROLLS =========="
+                )
+
+                added = self.extract_current_section()
+                print("New records this extraction:", added)
+                print("Total unique section records:", len(self.posts))
+
+                if added == 0:
+                    consecutive_empty_scrolls += 1
+                else:
+                    consecutive_empty_scrolls = 0
+
+                self.save_progress(
+                    scroll_count,
+                    "in_progress",
+                    consecutive_empty_scrolls,
+                )
+
+                if consecutive_empty_scrolls >= 5:
+                    print(
+                        "No new unique records across five extraction cycles. "
+                        "Stopping; this does not prove the end of the feed."
+                    )
+                    crawl_status = "no_new_records"
                     break
 
-                scroll_info = self.scroll_feed_container()
-                if not scroll_info["moved"]:
-                    print("Feed did not move further; ending visible-range crawl.")
+                self.check_access()
+                scroll_info = self.scroll_with_retries(max_retries=2)
+
+                if not scroll_info.get("moved"):
+                    print(
+                        "Feed did not progress after bounded retries. "
+                        "The end of the feed is not confirmed."
+                    )
+                    crawl_status = "feed_stalled"
                     break
 
-                self.page.wait_for_timeout(2000)
+                scroll_count += 1
+                self.save_progress(
+                    scroll_count,
+                    "in_progress",
+                    consecutive_empty_scrolls,
+                )
+
+                self.page.wait_for_timeout(1500)
                 self.check_access()
                 self.inspect_after_scroll()
 
-            crawl_status = "completed_visible_range"
+            else:
+                # The configured cap was reached. This is not end-of-feed.
+                self.extract_current_section()
+                crawl_status = "scroll_limit_reached"
 
         except Exception as error:
             crawl_status = "interrupted"
-            print(f"\n{section.title()} crawl interrupted:", error)
+            print(f"\\n{section.title()} crawl interrupted:", error)
 
         finally:
             try:
-                self.save_progress(scroll_count, crawl_status)
+                self.save_progress(
+                    scroll_count,
+                    crawl_status,
+                    consecutive_empty_scrolls,
+                )
             except Exception as save_error:
                 print("Final save failed:", save_error)
 
-            print("\n========== SECTION SUMMARY ==========")
+            print("\\n========== SECTION SUMMARY ==========")
             print("Profile:", self.profile_identifier)
             print("Section:", self.section)
             print("Unique records:", len(self.posts))
+            print("Successful scrolls:", scroll_count)
             print("JSON file:", self.posts_file)
             print("Checkpoint:", self.checkpoint_file)
             print("Crawl status:", crawl_status)
+
             if self.section == "reels":
                 print(
                     "Note: Reel records are grid-card metadata; "
                     "this count is not a video-download count."
                 )
+
+            if crawl_status in (
+                "feed_stalled",
+                "no_new_records",
+                "scroll_limit_reached",
+            ):
+                print(
+                    "Coverage: partial/inconclusive; no verified end-of-feed "
+                    "signal was established."
+                )
+
             print("=====================================")
 
         return self.posts
-
-    def close(self):
-        self.database.close()

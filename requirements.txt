@@ -12,3 +12,5 @@ python-dotenv==1.2.1
 
 # Testing
 pytest==8.4.2
+
+certifi>=2026.11.20
