@@ -1,13 +1,16 @@
 
 from playwright.sync_api import sync_playwright
 
+from config import BROWSER_PROFILE_DIR
+
 
 class BrowserManager:
 
     def __init__(self, headless=False):
+
         self.headless = headless
+
         self.playwright = None
-        self.browser = None
         self.context = None
         self.page = None
 
@@ -15,29 +18,32 @@ class BrowserManager:
 
         self.playwright = sync_playwright().start()
 
-        self.browser = self.playwright.chromium.launch(
-            headless=self.headless
+        self.context = (
+            self.playwright.chromium.launch_persistent_context(
+                user_data_dir=str(BROWSER_PROFILE_DIR),
+                headless=self.headless,
+                viewport={
+                    "width": 1366,
+                    "height": 900
+                }
+            )
         )
 
-        self.context = self.browser.new_context(
-            viewport={
-                "width": 1366,
-                "height": 900
-            }
-        )
+        if self.context.pages:
+            self.page = self.context.pages[0]
+        else:
+            self.page = self.context.new_page()
 
-        self.page = self.context.new_page()
-
-        print("Browser started successfully!")
+        print("Persistent browser session started!")
 
         return self.page
 
     def close(self):
 
-        if self.browser:
-            self.browser.close()
+        if self.context:
+            self.context.close()
 
         if self.playwright:
             self.playwright.stop()
 
-        print("Browser closed.")
+        print("Browser session closed.")

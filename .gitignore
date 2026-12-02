@@ -1,11 +1,30 @@
-
+# Virtual environments
 venv/
+.venv/
+env/
+
+# Python cache
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/
+
+# Environment variables and secrets
 .env
-*.db
+.env.*
+!.env.example
+
+# Browser session data
+.browser_profile/
+
+# Generated data and databases
+data/
 logs/
-data/profiles/
-data/media/
-.playwright/
+
+# IDE and operating system files
 .DS_Store
+.vscode/
+.idea/
+
+# Temporary and backup files
+*.tmp
+*.save
