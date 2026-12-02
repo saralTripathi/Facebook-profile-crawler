@@ -1,0 +1,21 @@
+[
+    {
+        "post_id": null,
+        "author": "Sample Creator",
+        "permalink": null,
+        "post_type": "text",
+        "post_text": "Sample publicly visible content",
+        "timestamp_text": "Sample timestamp",
+        "images": [],
+        "videos": [],
+        "engagement": {
+            "raw_text": [
+                "Sample data"
+            ],
+            "reactions": 0,
+            "comments": null,
+            "shares": null
+        },
+        "extraction_status": "success"
+    }
+]

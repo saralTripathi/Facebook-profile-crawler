@@ -1,0 +1,23 @@
+[
+    {
+        "post_id": "SAMPLE_REEL_ID",
+        "permalink": "https://www.facebook.com/reel/SAMPLE_REEL_ID/",
+        "post_type": "reel",
+        "author": null,
+        "post_text": null,
+        "timestamp_text": null,
+        "images": [
+            {
+                "url": null
+            }
+        ],
+        "videos": [],
+        "engagement": {},
+        "grid_metadata": {
+            "visible_count_text": "Sample data",
+            "visible_count_value": 0,
+            "count_type": "Sample data"
+        },
+        "extraction_status": "grid_metadata_only"
+    }
+]

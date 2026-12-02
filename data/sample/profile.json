@@ -1,0 +1,37 @@
+{
+    "name": "Sample Profile",
+    "profile_url": "https://www.facebook.com/sample.profile",
+    "bio": "Sample publicly visible content",
+    "profile_photo": null,
+    "profile_photo_source": "Sample data",
+    "cover_photo": null,
+    "about": {
+        "email": null,
+        "category": "Sample data",
+        "languages": [],
+        "raw_text": "Sample data",
+        "extraction_error": null
+    },
+    "followers": 0,
+    "following": 0,
+    "talking_about": 0,
+    "friends": null,
+    "category": "Sample data",
+    "contact_info": {
+        "email": null
+    },
+    "page_title": "Sample data",
+    "metadata": {
+        "og_title": "Sample data",
+        "og_description": "Sample data",
+        "og_image": "Sample data",
+        "og_url": null
+    },
+    "visible_content_available": true,
+    "extraction_status": {
+        "profile": "Sample data",
+        "about": "Sample data"
+    },
+    "crawl_status": "profile_and_about_collected",
+    "crawled_at": "2026-12-03T00:00:00"
+}

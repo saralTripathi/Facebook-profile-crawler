@@ -1,52 +1,107 @@
 # Facebook Profile & Reels Crawler
 
-A Python project to collect publicly visible information from Facebook profiles and their Reels pages.
+**A modular Python-based web crawler for collecting publicly visible Facebook profile information and Reel metadata.**
 
-I built this project to automate the process of visiting multiple Facebook profiles, finding their publicly displayed Reels, extracting the available information, and saving the results in a structured format.
+\<p align="center">   \<img src="[https://img.shields.io/badge/Python-3.9+-blue?logo=python&logoColor=white](https://img.shields.io/badge/Python-3.9+-blue?logo=python\&logoColor=white)" alt="Python">   \<img src="[https://img.shields.io/badge/Playwright-Automation-2EAD33?logo=playwright&logoColor=white](https://img.shields.io/badge/Playwright-Automation-2EAD33?logo=playwright\&logoColor=white)" alt="Playwright">   \<img src="[https://img.shields.io/badge/SQLite-Database-003B57?logo=sqlite&logoColor=white](https://img.shields.io/badge/SQLite-Database-003B57?logo=sqlite\&logoColor=white)" alt="SQLite">   \<img src="[https://img.shields.io/badge/Tests-12%20Passed-success?logo=pytest](https://img.shields.io/badge/Tests-12%20Passed-success?logo=pytest)" alt="Tests"> \</p>
 
-The main focus was to make the crawler modular and maintain extracted data properly, even when processing multiple profiles.
+---
 
-## What does it collect?
+## Overview
 
-For each Reel that is visible on a profile's Reels page, the crawler attempts to collect:
+The **Facebook Profile & Reels Crawler** is a Python application designed to automate the collection of publicly visible information from multiple Facebook profiles and their Reels sections.
 
-- Reel ID
-- Reel URL
-- Post type
-- Thumbnail URL
-- Visible count text from the Reel grid
-- Caption or post text, when available
-- Timestamp, when available
-- Engagement information, when available
+Built using Playwright, the application navigates Facebook profile pages, extracts available profile information, discovers publicly rendered Reel cards, and stores the collected information in structured JSON files and an SQLite database.
 
-It also extracts basic profile information such as the profile name, bio, and follower count.
+The project follows a modular architecture that separates browser automation, data extraction, and storage. It also incorporates duplicate handling, checkpoint-based progress tracking, and consolidated crawl reporting.
 
-Not every field is available for every Reel. For example, Facebook does not always expose a direct video URL, so the crawler does not generate one when it is unavailable.
+The primary objective was to build a maintainable crawler that can process multiple profiles while handling dynamically rendered content and variations in the information available across profiles.
 
-## How I approached the problem
+## Key Features
 
-I divided the project into separate modules so that browser handling, extraction, and storage could be managed independently.
+### 1. Multi-Profile Crawling
 
-The workflow is:
+- Process multiple Facebook profile URLs through centralized configuration.
+- Navigate profiles using Playwright browser automation.
+- Maintain separate crawling progress for individual profiles.
 
-1. Read the profile URLs from `config.py`.
-2. Open the profile using Playwright.
-3. Extract the available profile information.
-4. Open the Reels section and identify the visible Reel cards.
-5. Extract Reel IDs, links, thumbnails, and other available metadata.
-6. Check for duplicate records.
-7. Save the extracted data to JSON and SQLite.
-8. Save checkpoints and generate a crawl report.
+### 2. Profile Information Extraction
 
-## Tech Stack
+- Extract publicly available profile names.
+- Collect available bio and profile details.
+- Extract follower information when available.
 
-- Python
-- Playwright
-- SQLite
-- SQLAlchemy
-- JSON
-- pytest
+### 3. Reel Metadata Extraction
 
+- Discover publicly rendered Reel cards.
+- Extract Reel IDs and Reel URLs.
+- Collect thumbnail URLs.
+- Capture visible count text from Reel cards.
+- Extract captions, timestamps, and engagement information when available.
+
+### 4. Post Information Extraction
+
+- Extract available post text.
+- Collect timestamps and author information.
+- Capture available engagement details.
+- Extract associated media information when accessible.
+
+### 5. Data Storage and Management
+
+- Export structured records to JSON.
+- Persist extracted data using SQLite and SQLAlchemy.
+- Handle duplicate records using content identifiers.
+- Support batch database operations.
+- Maintain checkpoints for crawl progress.
+- Generate consolidated crawl reports.
+
+## System Architecture
+
+The application follows a modular crawling and data-processing pipeline.
+
+```mermaid
+flowchart TD
+    A["Profile URLs - config.py"] --> B["Browser Manager - Playwright"]
+    B --> C["Profile Navigation"]
+    C --> D["Profile Extractor"]
+    C --> E["Posts & Reels Crawler"]
+    E --> F["Post Extractor"]
+    E --> G["Reel Grid Extractor"]
+    D --> H["Structured Data"]
+    F --> H
+    G --> H
+    H --> I["Duplicate Handling"]
+    I --> J["JSON Exporter"]
+    I --> K["SQLite Database"]
+    I --> L["Checkpoint Manager"]
+    J --> M["Crawl Report"]
+    K --> M
+```
+
+### Crawling Workflow
+
+1. Read the configured Facebook profile URLs from `config.py`.
+2. Initialize the Playwright browser session.
+3. Navigate to each Facebook profile.
+4. Extract available profile information.
+5. Navigate to the profile's Posts and Reels sections.
+6. Discover visible content and extract available metadata.
+7. Normalize the extracted information.
+8. Check for duplicate records.
+9. Store the records in JSON and SQLite.
+10. Update crawl checkpoints and generate a crawl report.
+
+## Technology Stack
+
+| Technology    | Purpose                     |
+| ------------- | --------------------------- |
+| Python        | Core application logic      |
+| Playwright    | Browser automation          |
+| BeautifulSoup | HTML parsing                |
+| SQLite        | Persistent data storage     |
+| SQLAlchemy    | Database operations and ORM |
+| JSON          | Structured data export      |
+| pytest        | Automated testing           |
+| python-dotenv | Environment configuration   |
 
 ## Project Structure
 
@@ -83,13 +138,6 @@ Facebook-profile-crawler/
 │   ├── database.py
 │   └── json_exporter.py
 │
-├── tests/
-│   ├── test_checkpoint.py
-│   ├── test_database.py
-│   ├── test_database_batch.py
-│   ├── test_json_exporter.py
-│   └── test_url_resolver.py
-│
 ├── diagnostics/
 │   ├── inspect_all_scrollables.py
 │   ├── inspect_facebook_page.py
@@ -101,132 +149,288 @@ Facebook-profile-crawler/
 │   ├── test_scroll_interaction.py
 │   └── test_window_scroll.py
 │
-├── data/                       # Generated data (not committed)
-│   ├── crawler.db
-│   ├── crawl_report.json
-│   └── profiles/
-│       └── <profile_name>/
-│           ├── profile.json
-│           ├── posts.json
-│           └── checkpoint.json
+├── tests/
+│   ├── test_checkpoint.py
+│   ├── test_database.py
+│   ├── test_database_batch.py
+│   ├── test_json_exporter.py
+│   └── test_url_resolver.py
 │
-├── logs/                       # Runtime logs (not committed)
-├── .browser_profile/           # Browser session (not committed)
+├── data/
+│   └── sample/
+│       ├── profile.json
+│       ├── posts.json
+│       └── reels.json
+│
+├── screenshots/
+│   ├── crawler_execution.png
+│   ├── reel_metadata.png
+│   └── test_results.png
+│
+├── requirements.txt
 ├── .env.example
 ├── .gitignore
-├── requirements.txt
 └── README.md
 ```
 
-### Folder Description
+*Note: The `data/sample/` and `screenshots/` directories contain representative examples and documentation images. Add the corresponding files before publishing the repository.*
 
-- **crawler/** – Handles browser initialization, profile navigation, Reel crawling, scrolling, and URL resolution.
-- **extractors/** – Extracts profile details, post information, Reel grid metadata, and video information.
-- **downloader/** – Contains image and video downloading modules.
-- **models/** – Defines the profile and post data models.
-- **storage/** – Handles SQLite operations, crawl checkpoints, and JSON exports.
-- **tests/** – Contains automated tests for URL resolution, database storage, checkpointing, and JSON exports.
-- **diagnostics/** – Contains scripts used to inspect Facebook pages, Reel loading, and scrolling behaviour.
-- **data/** – Stores extracted profile information, Reel records, the SQLite database, and crawl reports.
-- **logs/** – Reserved for runtime logs.
-- **config.py** – Contains crawler configuration and Facebook profile URLs.
-- **main.py** – Entry point for running the crawler.
-- **requirements.txt** – Lists the Python dependencies.
-## Running the project locally
+### Module Responsibilities
 
-**1. Clone the repository**
+| Module         | Responsibility                                                                              |
+| -------------- | ------------------------------------------------------------------------------------------- |
+| `crawler/`     | Browser initialization, profile navigation, content crawling, scrolling, and URL resolution |
+| `extractors/`  | Extract profile information, post details, Reel metadata, and available video information   |
+| `downloader/`  | Image and video downloading functionality                                                   |
+| `models/`      | Define structured profile and post data models                                              |
+| `storage/`     | Manage JSON exports, SQLite operations, and crawl checkpoints                               |
+| `diagnostics/` | Inspect browser pages, scrolling behaviour, and Reel pagination                             |
+| `tests/`       | Validate URL resolution, database operations, checkpointing, and JSON exports               |
+| `config.py`    | Store crawler configuration and profile URLs                                                |
+| `main.py`      | Application entry point                                                                     |
+
+## Installation and Setup
+
+### Prerequisites
+
+- Python 3.9 or later
+- pip package manager
+- Chromium browser installed through Playwright
+- Access to publicly available Facebook content
+
+### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/saralTripathi/Facebook-profile-crawler.git
+
 cd Facebook-profile-crawler
 ```
 
-**2. Create and activate a virtual environment**
+### 2. Create a Virtual Environment
 
 ```bash
 python3 -m venv venv
+```
+
+Activate the environment.
+
+**macOS / Linux**
+
+```bash
 source venv/bin/activate
 ```
 
-**3. Install dependencies**
+**Windows**
+
+```bash
+venv\Scripts\activate
+```
+
+### 3. Install Dependencies
 
 ```bash
 pip install -r requirements.txt
+```
+
+Install the Playwright Chromium browser:
+
+```bash
 playwright install chromium
 ```
 
-**4. Run the crawler**
+### 4. Configure Profile URLs
+
+Update the Facebook profile URLs and relevant crawler settings in `config.py`.
+
+Keep browser session information, cookies, and credentials private. Never commit them to the GitHub repository.
+
+### 5. Run the Crawler
 
 ```bash
 python main.py
 ```
 
-The Facebook profile URLs and crawler settings can be changed in `config.py`.
+The application processes the configured profiles and stores the extracted information in the configured output directory.
 
-## Data Storage
+## Output and Data Storage
 
-The crawler saves data in two formats:
+The crawler stores extracted information in two formats:
 
-**JSON**
+- JSON files for structured exports.
+- SQLite database for persistent storage.
 
-Each profile has its own directory containing files such as:
+### JSON Output Structure
 
-- `profile.json` – extracted profile information.
-- `posts.json` – extracted Reel records.
-- Checkpoint JSON – saved crawl progress.
+Each profile has its own output directory.
 
-A consolidated `crawl_report.json` contains the overall extraction summary.
+```text
+data/
+│
+├── crawl_report.json
+│
+└── profiles/
+    └── <profile_name>/
+        ├── profile.json
+        ├── posts.json
+        ├── reels.json
+        ├── <profile_name>_checkpoint.json
+        ├── <profile_name>_posts_checkpoint.json
+        └── <profile_name>_reels_checkpoint.json
+```
 
-**SQLite**
+### Output File Description
 
-The extracted records are also stored in `data/crawler.db`. SQLAlchemy is used for database operations, including batch saving and duplicate handling.
+| File                | Description                                         |
+| ------------------- | --------------------------------------------------- |
+| `profile.json`      | Extracted profile information                       |
+| `posts.json`        | Extracted post records, when available              |
+| `reels.json`        | Discovered Reel grid records and available metadata |
+| Profile checkpoint  | Tracks profile crawling progress                    |
+| Posts checkpoint    | Tracks Posts section progress                       |
+| Reels checkpoint    | Tracks Reels section progress                       |
+| `crawl_report.json` | Consolidated crawl execution summary                |
+| `crawler.db`        | Persistent SQLite database                          |
 
-## Results from my test run
+### Sample Reel Metadata
 
-I tested the crawler with the eight Facebook profiles provided for the assignment.
+The following example illustrates the type of metadata collected for a Reel:
 
-| Metric | Result |
-|---|---:|
-| Profiles processed | 8 |
-| Reel records extracted | 80 |
-| Records per profile | 10 |
-| SQLite records | 80 |
-| JSON records | 80 |
+```json
+{
+  "post_id": "1168813099459069",
+  "author": "Example Profile",
+  "permalink": "https://www.facebook.com/reel/1168813099459069/",
+  "post_type": "reel",
+  "post_text": "Example Reel caption",
+  "thumbnail_url": null,
+  "engagement": {
+    "reactions": 302,
+    "comments": null,
+    "shares": null
+  },
+  "extraction_status": "grid_metadata_only"
+}
+```
 
-I also checked the database count against the consolidated JSON report. Both contained 80 unique records.
+*This is an illustrative example. Actual fields and values depend on the information exposed by Facebook and the extractor.*
 
-These numbers represent the records available in the tested extraction runs, not the complete historical Reel count of each profile.
+### SQLite Database
 
-## A few implementation considerations
+The application also stores extracted records in an SQLite database using SQLAlchemy.
 
-While building this, I worked on:
+The storage layer supports structured database operations, batch processing, and duplicate handling.
 
-- Keeping browser handling separate from extraction logic.
-- Avoiding duplicate records using Reel IDs.
-- Saving records in batches instead of relying only on individual database inserts.
-- Maintaining checkpoints for crawl progress.
-- Handling profile URLs in different formats.
-- Keeping the extraction limited to information actually exposed by Facebook.
+## Execution Results
 
-One limitation I encountered was that Facebook does not always load all Reel information in the initial page. Some information is only available after opening an individual Reel, and direct video URLs are not always exposed.
+The crawler was tested against eight Facebook profiles provided for the assignment.
 
-The current implementation therefore focuses on collecting the publicly rendered information rather than claiming complete profile coverage.
+### Latest Reported Execution
+
+| Metric                          | Result |
+| ------------------------------- | -----: |
+| Total profiles processed        |      8 |
+| Successfully processed profiles |      8 |
+| Failed profiles                 |      0 |
+| Reel grid records collected     |    418 |
+| Extracted post records          |      1 |
+| Automated tests passed          |  12/12 |
+
+### Automated Test Results
+
+The automated test suite was executed using:
+
+```bash
+python -m pytest tests/ -q
+```
+
+Output:
+
+```text
+............                                                             [100%]
+
+12 passed in 0.41s
+```
+
+### Python Syntax Validation
+
+The following command was also executed:
+
+```bash
+python -m py_compile main.py crawler/post_crawler.py
+```
+
+The command completed successfully without reporting syntax errors.
+
+**Results clarification:** The 418 Reel records represent metadata discovered from publicly rendered Reel cards during the reported execution. They do not represent 418 downloaded video files or complete historical Reel coverage for the profiles.
+
+## Engineering Considerations
+
+During development, I worked on addressing several practical challenges associated with browser-based crawling.
+
+### Dynamic Content Handling
+
+Facebook pages load content dynamically. Playwright is used to interact with rendered browser content and navigate profile sections.
+
+### Modular Architecture
+
+Browser management, crawling, extraction, and storage are separated into individual modules to improve maintainability.
+
+### Duplicate Prevention
+
+Reel identifiers are used to identify records and help prevent duplicate entries.
+
+### Batch Database Operations
+
+Extracted records can be persisted through database batch operations instead of relying exclusively on individual inserts.
+
+### Checkpoint Management
+
+Separate checkpoints help maintain progress across profiles and crawling sections.
+
+### Variable Data Availability
+
+Not every profile or Reel exposes the same information. The crawler extracts available fields without assuming that every record contains complete metadata.
+
+## Limitations
+
+- Extraction is limited to information publicly rendered and accessible to the active browser session.
+- Facebook may change its page structure, selectors, and content-loading behaviour.
+- Some Reel cards expose only partial metadata.
+- Direct video URLs and downloadable video files are not guaranteed.
+- Scrolling through visible content does not guarantee complete historical profile coverage.
+- The current execution results should not be interpreted as proof of production-scale performance.
+- Large-scale workloads require additional performance, reliability, and concurrency testing.
 
 ## Future Improvements
 
-There are still areas I would like to improve:
+There are several areas where the application can be extended:
 
-- More reliable Reel pagination and discovery.
-- Better handling of temporary navigation failures.
-- Controlled concurrency for processing multiple profiles.
-- More detailed logging and monitoring.
-- Testing the crawler with larger datasets.
-- Improving recovery when a crawl is interrupted.
+- Improve Reel pagination and content discovery.
+- Introduce controlled concurrency for processing multiple profiles.
+- Strengthen retry and recovery mechanisms.
+- Add structured logging and monitoring.
+- Expand integration and end-to-end test coverage.
+- Benchmark performance against larger datasets.
+- Improve extraction consistency across different profile layouts.
+- Further optimize storage and processing for larger workloads.
 
-The current version provides a working foundation, but large-scale crawling would need further testing and engineering.
+The current implementation provides a modular foundation for profile and Reel metadata collection, with further engineering required for production-scale crawling.
+
+## Responsible Use
+
+This project is intended for legitimate research and development involving publicly accessible information.
+
+Users should respect Facebook's terms of service, applicable privacy laws, access restrictions, and reasonable request limits.
+
+The crawler should not be used to bypass authentication, access controls, or platform protections.
 
 ## Author
 
 **Saral Tripathi**
 
-GitHub: [saralTripathi](https://github.com/saralTripathi)
+- GitHub: [@saralTripathi](https://github.com/saralTripathi)
+- Repository: [Facebook Profile & Reels Crawler](https://github.com/saralTripathi/Facebook-profile-crawler)
+
+---
+
+\<p align="center">   \<b>Built with Python, Playwright, and SQLite.\</b> \</p>

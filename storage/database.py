@@ -1,7 +1,6 @@
 
 import json
 from datetime import datetime, timezone
-from pathlib import Path
 from urllib.parse import urlsplit
 
 from sqlalchemy import (
@@ -18,6 +17,76 @@ from sqlalchemy.orm import declarative_base, sessionmaker
 
 Base = declarative_base()
 
+
+def current_utc_time():
+    return datetime.now(timezone.utc)
+
+
+def json_dump(value):
+    return json.dumps(value, ensure_ascii=False)
+
+
+def json_load(value, default):
+    try:
+        return json.loads(value) if value else default
+    except (json.JSONDecodeError, TypeError):
+        return default
+
+
+# ==========================================
+# PROFILE TABLE
+# ==========================================
+
+class ProfileRecord(Base):
+
+    __tablename__ = "profiles"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+
+    profile_identifier = Column(
+        String(255),
+        nullable=False,
+        unique=True
+    )
+
+    name = Column(String(255), nullable=True)
+    profile_url = Column(Text, nullable=True)
+    bio = Column(Text, nullable=True)
+
+    profile_photo = Column(Text, nullable=True)
+    profile_photo_source = Column(String(100), nullable=True)
+    cover_photo = Column(Text, nullable=True)
+
+    followers = Column(Integer, nullable=True)
+    following = Column(Integer, nullable=True)
+    friends = Column(Integer, nullable=True)
+    talking_about = Column(Integer, nullable=True)
+
+    category = Column(String(255), nullable=True)
+
+    contact_info_json = Column(Text, default="{}")
+    about_json = Column(Text, default="{}")
+    metadata_json = Column(Text, default="{}")
+    extraction_status_json = Column(Text, default="{}")
+
+    crawl_status = Column(String(100), nullable=True)
+    crawled_at = Column(String(100), nullable=True)
+
+    created_at = Column(
+        DateTime(timezone=True),
+        default=current_utc_time
+    )
+
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=current_utc_time,
+        onupdate=current_utc_time
+    )
+
+
+# ==========================================
+# POST TABLE — EXISTING STRUCTURE PRESERVED
+# ==========================================
 
 class PostRecord(Base):
 
@@ -44,13 +113,13 @@ class PostRecord(Base):
 
     created_at = Column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc)
+        default=current_utc_time
     )
 
     updated_at = Column(
         DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc)
+        default=current_utc_time,
+        onupdate=current_utc_time
     )
 
     __table_args__ = (
@@ -61,6 +130,10 @@ class PostRecord(Base):
         ),
     )
 
+
+# ==========================================
+# DATABASE MANAGER
+# ==========================================
 
 class DatabaseManager:
 
@@ -76,6 +149,7 @@ class DatabaseManager:
             pool_pre_ping=True
         )
 
+        # Creates missing tables without deleting existing tables.
         Base.metadata.create_all(self.engine)
 
         self.Session = sessionmaker(
@@ -84,7 +158,148 @@ class DatabaseManager:
         )
 
     # ==========================================
-    # Generate unique post key
+    # PROFILE STORAGE
+    # ==========================================
+
+    def save_profile(self, profile_identifier, profile):
+
+        session = self.Session()
+
+        try:
+
+            record = session.query(ProfileRecord).filter_by(
+                profile_identifier=profile_identifier
+            ).first()
+
+            if record is None:
+                record = ProfileRecord(
+                    profile_identifier=profile_identifier
+                )
+                session.add(record)
+
+            # Update scalar fields when a value is available.
+            scalar_fields = [
+                "name",
+                "profile_url",
+                "bio",
+                "profile_photo",
+                "profile_photo_source",
+                "cover_photo",
+                "followers",
+                "following",
+                "friends",
+                "talking_about",
+                "category",
+                "crawl_status",
+                "crawled_at"
+            ]
+
+            for field in scalar_fields:
+                value = profile.get(field)
+
+                if value is not None:
+                    setattr(record, field, value)
+
+            # Update structured JSON fields when supplied.
+            json_fields = {
+                "contact_info": "contact_info_json",
+                "about": "about_json",
+                "metadata": "metadata_json",
+                "extraction_status": "extraction_status_json"
+            }
+
+            for source_field, db_field in json_fields.items():
+
+                value = profile.get(source_field)
+
+                if value is not None:
+                    setattr(
+                        record,
+                        db_field,
+                        json_dump(value)
+                    )
+
+            session.commit()
+
+            return True
+
+        except Exception:
+            session.rollback()
+            raise
+
+        finally:
+            session.close()
+
+    # ==========================================
+    # RETRIEVE ONE PROFILE
+    # ==========================================
+
+    def get_profile(self, profile_identifier):
+
+        session = self.Session()
+
+        try:
+
+            record = session.query(ProfileRecord).filter_by(
+                profile_identifier=profile_identifier
+            ).first()
+
+            if record is None:
+                return None
+
+            return {
+                "profile_identifier": record.profile_identifier,
+                "name": record.name,
+                "profile_url": record.profile_url,
+                "bio": record.bio,
+                "profile_photo": record.profile_photo,
+                "profile_photo_source": record.profile_photo_source,
+                "cover_photo": record.cover_photo,
+                "followers": record.followers,
+                "following": record.following,
+                "friends": record.friends,
+                "talking_about": record.talking_about,
+                "category": record.category,
+
+                "contact_info": json_load(
+                    record.contact_info_json, {}
+                ),
+
+                "about": json_load(
+                    record.about_json, {}
+                ),
+
+                "metadata": json_load(
+                    record.metadata_json, {}
+                ),
+
+                "extraction_status": json_load(
+                    record.extraction_status_json, {}
+                ),
+
+                "crawl_status": record.crawl_status,
+                "crawled_at": record.crawled_at
+            }
+
+        finally:
+            session.close()
+
+    # ==========================================
+    # COUNT PROFILES
+    # ==========================================
+
+    def get_profile_count(self):
+
+        session = self.Session()
+
+        try:
+            return session.query(ProfileRecord).count()
+
+        finally:
+            session.close()
+
+    # ==========================================
+    # EXISTING POST STORAGE METHODS
     # ==========================================
 
     def get_post_key(self, post):
@@ -113,10 +328,6 @@ class DatabaseManager:
 
         return None
 
-    # ==========================================
-    # Update existing record
-    # ==========================================
-
     def update_record(self, record, post):
 
         record.post_id = post.get("post_id") or record.post_id
@@ -142,39 +353,24 @@ class DatabaseManager:
         )
 
         if post.get("images"):
-            record.images_json = json.dumps(
-                post["images"],
-                ensure_ascii=False
-            )
+            record.images_json = json_dump(post["images"])
 
         if post.get("videos"):
-            record.videos_json = json.dumps(
-                post["videos"],
-                ensure_ascii=False
-            )
+            record.videos_json = json_dump(post["videos"])
 
         if post.get("engagement"):
 
-            old_engagement = json.loads(
-                record.engagement_json or "{}"
+            old_engagement = json_load(
+                record.engagement_json, {}
             )
 
-            old_engagement.update(
-                post["engagement"]
-            )
+            old_engagement.update(post["engagement"])
 
-            record.engagement_json = json.dumps(
-                old_engagement,
-                ensure_ascii=False
-            )
+            record.engagement_json = json_dump(old_engagement)
 
         record.extraction_status = (
             post.get("extraction_status") or "success"
         )
-
-    # ==========================================
-    # Save one post
-    # ==========================================
 
     def save_post(self, profile_identifier, post):
 
@@ -215,15 +411,7 @@ class DatabaseManager:
         finally:
             session.close()
 
-    # ==========================================
-    # Save multiple posts in one transaction
-    # ==========================================
-
     def save_posts(self, profile_identifier, posts):
-        """
-        Save multiple posts in one transaction.
-        Existing records are updated instead of duplicated.
-        """
 
         session = self.Session()
 
@@ -273,10 +461,6 @@ class DatabaseManager:
         finally:
             session.close()
 
-    # ==========================================
-    # Retrieve posts
-    # ==========================================
-
     def get_posts(self, profile_identifier):
 
         session = self.Session()
@@ -300,16 +484,16 @@ class DatabaseManager:
                     "post_text": record.post_text,
                     "timestamp_text": record.timestamp_text,
 
-                    "images": json.loads(
-                        record.images_json or "[]"
+                    "images": json_load(
+                        record.images_json, []
                     ),
 
-                    "videos": json.loads(
-                        record.videos_json or "[]"
+                    "videos": json_load(
+                        record.videos_json, []
                     ),
 
-                    "engagement": json.loads(
-                        record.engagement_json or "{}"
+                    "engagement": json_load(
+                        record.engagement_json, {}
                     ),
 
                     "extraction_status": record.extraction_status
@@ -320,10 +504,6 @@ class DatabaseManager:
 
         finally:
             session.close()
-
-    # ==========================================
-    # Count posts
-    # ==========================================
 
     def get_post_count(self, profile_identifier):
 
@@ -338,10 +518,5 @@ class DatabaseManager:
         finally:
             session.close()
 
-    # ==========================================
-    # Close database connection
-    # ==========================================
-
     def close(self):
-
         self.engine.dispose()

@@ -3,7 +3,7 @@ venv/
 .venv/
 env/
 
-# Python cache
+# Python cache and test artifacts
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -13,14 +13,20 @@ __pycache__/
 .env.*
 !.env.example
 
-# Browser session data
+# Browser sessions and credentials
 .browser_profile/
 
-# Generated data and databases
-data/
+# Runtime data, databases, logs
+data/*
+!data/sample/
 logs/
+*.db
+*.db-journal
 
-# IDE and operating system files
+# Keep sample JSON files
+!data/sample/*.json
+
+# IDE and OS files
 .DS_Store
 .vscode/
 .idea/
@@ -28,3 +34,6 @@ logs/
 # Temporary and backup files
 *.tmp
 *.save
+*_backup.py
+*_before_sections.py
+main_before_sections.py
