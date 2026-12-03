@@ -2,7 +2,10 @@
 
 **A modular Python-based web crawler for collecting publicly accessible Facebook profile information, post metadata, Reel metadata, and associated media.**
 
-\<p align="left">   \<img src="[https://img.shields.io/badge/Python-3.9+-blue?logo=python](https://img.shields.io/badge/Python-3.9+-blue?logo=python)" />   \<img src="[https://img.shields.io/badge/Playwright-Browser%20Automation-2EAD33?logo=playwright](https://img.shields.io/badge/Playwright-Browser%20Automation-2EAD33?logo=playwright)" />   \<img src="[https://img.shields.io/badge/SQLite-Database-003B57?logo=sqlite](https://img.shields.io/badge/SQLite-Database-003B57?logo=sqlite)" />   \<img src="[https://img.shields.io/badge/Status-Assignment%20Project-success](https://img.shields.io/badge/Status-Assignment%20Project-success)" /> \</p>
+![Python](https://img.shields.io/badge/Python-3.9+-blue?logo=python)
+![Playwright](https://img.shields.io/badge/Playwright-Browser%20Automation-2EAD33?logo=playwright)
+![SQLite](https://img.shields.io/badge/SQLite-Database-003B57?logo=sqlite)
+![Status](https://img.shields.io/badge/Status-Assignment%20Completed-success)
 
 ---
 
@@ -16,22 +19,24 @@ It supports separate extraction workflows for profile information, Posts, and Re
 
 The primary engineering objective is to build a maintainable and reusable data collection pipeline that can process multiple profiles while handling dynamic page content and intermittent extraction failures.
 
-## 2. Project Objectives
+The final assignment execution successfully processed eight configured profiles and collected profile-related records, Reel metadata, thumbnail images, and accessible Reel video files.
+
+## 2. Assignment Objectives
 
 The implementation addresses the following requirements:
 
-| Requirement            | Implementation                                                          |
-| ---------------------- | ----------------------------------------------------------------------- |
-| Multi-profile crawling | Sequential processing of configured profile URLs                        |
-| Profile information    | Extraction of available profile details                                 |
-| Posts collection       | Extraction of publicly rendered post metadata                           |
-| Reels collection       | Reel discovery and metadata extraction                                  |
-| Media downloading      | Downloading accessible Reel thumbnails and available direct video files |
-| Data organization      | Separate JSON files and media directories for each profile              |
-| Duplicate handling     | Identifier-based record deduplication                                   |
-| Recovery               | Checkpoint-based progress tracking                                      |
-| Reliability            | Scrolling retries, recovery mechanisms, and error handling              |
-| Reporting              | Crawl statistics and download status information                        |
+| Requirement | Implementation |
+|---|---|
+| Multi-profile crawling | Sequential processing of configured profile URLs |
+| Profile information | Extraction of available profile details |
+| Posts collection | Extraction of publicly rendered post metadata |
+| Reels collection | Reel discovery and metadata extraction |
+| Media downloading | Downloading accessible Reel thumbnails and direct video files |
+| Data organization | Separate JSON files and media directories for each profile |
+| Duplicate handling | Identifier-based record deduplication |
+| Recovery | Checkpoint-based progress tracking |
+| Reliability | Scrolling retries, recovery mechanisms, and error handling |
+| Reporting | Crawl statistics and download status information |
 
 ## 3. Key Features
 
@@ -40,7 +45,7 @@ The implementation addresses the following requirements:
 - Supports multiple profile URLs through centralized configuration.
 - Processes configured profiles sequentially.
 - Reuses a browser session across profile operations.
-- Maintains independent output directories for each profile.
+- Maintains independent output directories for individual profiles.
 - Isolates profile-level errors to allow subsequent profiles to be processed.
 
 ### 3.2 Profile Information Extraction
@@ -54,7 +59,7 @@ Extracts available profile information, including:
 - Profile and cover photo information.
 - Other supported publicly rendered attributes.
 
-The actual fields depend on the content exposed by the profile page.
+The actual fields depend on the information exposed by the profile page.
 
 ### 3.3 Posts Metadata Extraction
 
@@ -94,14 +99,19 @@ Its workflow includes:
 2. Inspecting video elements and their available source URLs.
 3. Identifying direct video URLs and streaming manifest responses.
 4. Filtering and deduplicating identical direct URLs.
-5. Selecting one direct video candidate for downloading when available.
+5. Selecting a direct video candidate for downloading when available.
 6. Recording extraction and download status.
 
-The downloader is designed to download at most one selected direct video per Reel, rather than treating every network rendition or repeated request as a separate video.
+The downloader processes accessible direct video URLs and organizes downloaded files by Reel identifier.
 
-Videos are organized by Reel identifier.
+The implementation distinguishes between:
 
-Video downloading is conditional on an accessible direct URL. Streaming manifests, protected streams, expired URLs, or inaccessible content may not be downloadable through this implementation.
+- Newly downloaded video files.
+- Previously available video files.
+- Reels without an accessible direct video URL.
+- Failed video download attempts.
+
+Video downloading depends on direct URL availability. Streaming manifests, protected streams, expired URLs, or inaccessible content may not be downloadable through this implementation.
 
 ### 3.6 Reel Thumbnail Image Downloading
 
@@ -118,7 +128,7 @@ The image downloader:
 
 The crawler uses content identifiers to reduce duplicate profile, post, and Reel records.
 
-Video extraction also removes repeated identical URLs. Different URLs may still represent different renditions of the same Reel, so the downloader selects one candidate per Reel instead of downloading every candidate.
+Video extraction also removes repeated identical URLs. Different URLs may represent different renditions of the same Reel, so the downloader uses a selected candidate rather than treating every captured network request as a separate Reel.
 
 ### 3.8 Checkpoint and Recovery
 
@@ -135,7 +145,7 @@ Recovery is best-effort and does not guarantee restoration of the exact browser 
 
 ## 4. System Architecture
 
-The application follows a modular architecture that separates browser automation, data extraction, media downloading, and storage.
+The project follows a modular architecture that separates browser automation, data extraction, media downloading, and storage.
 
 ```mermaid
 flowchart TD
@@ -154,20 +164,19 @@ flowchart TD
     J --> K["Video Extractor"]
 
     K --> L["Direct Video Candidates"]
-    L --> M["Select One Candidate per Reel"]
+    L --> M["Video Downloader"]
 
     I --> N["Image Downloader"]
-    M --> O["Video Downloader"]
 
-    F --> P["JSON Export"]
-    G --> P
-    I --> P
-    K --> P
+    F --> O["JSON Export"]
+    G --> O
+    I --> O
+    K --> O
 
-    N --> Q["Downloaded Media"]
-    O --> Q
+    M --> P["Downloaded Videos"]
+    N --> Q["Downloaded Images"]
 
-    P --> R["SQLite / Checkpoints"]
+    O --> R["SQLite / Checkpoints"]
 ```
 
 ### Crawling Workflow
@@ -181,23 +190,23 @@ flowchart TD
 7. Inspect individual Reels for available video information.
 8. Normalize metadata and handle duplicate records.
 9. Download accessible Reel thumbnails.
-10. Select and download one direct video candidate per Reel when available.
+10. Download direct video candidates when available.
 11. Save metadata, download status, and checkpoints.
 12. Continue processing the remaining configured profiles.
 
 ## 5. Technology Stack
 
-| Technology    | Purpose                                 |
-| ------------- | --------------------------------------- |
-| Python        | Core application logic                  |
-| Playwright    | Browser automation and page interaction |
-| BeautifulSoup | HTML parsing                            |
-| SQLite        | Persistent data storage                 |
-| SQLAlchemy    | Database operations                     |
-| JSON          | Structured data export                  |
-| pytest        | Automated testing                       |
-| certifi       | SSL certificate verification            |
-| python-dotenv | Environment configuration               |
+| Technology | Purpose |
+|---|---|
+| Python | Core application logic |
+| Playwright | Browser automation and page interaction |
+| BeautifulSoup | HTML parsing |
+| SQLite | Persistent data storage |
+| SQLAlchemy | Database operations |
+| JSON | Structured data export |
+| pytest | Automated testing |
+| certifi | SSL certificate verification |
+| python-dotenv | Environment configuration |
 
 ## 6. Project Structure
 
@@ -254,21 +263,21 @@ Facebook-profile-crawler/
 └── README.md
 ```
 
-*The data directory is generated during execution. The exact files depend on the available profile content and successful downloads.*
+*The data directory is generated during execution. The exact generated files depend on the crawler configuration and available profile content.*
 
 ### Module Responsibilities
 
-| Module         | Responsibility                                              |
-| -------------- | ----------------------------------------------------------- |
-| `crawler/`     | Browser initialization, navigation, scrolling, and crawling |
-| `extractors/`  | Profile, post, Reel, and video information extraction       |
-| `downloader/`  | Thumbnail image and direct video downloading                |
-| `models/`      | Structured data models                                      |
-| `storage/`     | JSON export, database persistence, and checkpoints          |
-| `diagnostics/` | Browser and scrolling diagnostics                           |
-| `tests/`       | Automated validation                                        |
-| `config.py`    | Profile URLs and crawler configuration                      |
-| `main.py`      | Application entry point                                     |
+| Module | Responsibility |
+|---|---|
+| `crawler/` | Browser initialization, navigation, scrolling, and crawling |
+| `extractors/` | Profile, post, Reel, and video information extraction |
+| `downloader/` | Thumbnail image and direct video downloading |
+| `models/` | Structured data models |
+| `storage/` | JSON export, database persistence, and checkpoints |
+| `diagnostics/` | Browser and scrolling diagnostics |
+| `tests/` | Automated validation |
+| `config.py` | Profile URLs and crawler configuration |
+| `main.py` | Application entry point |
 
 ## 7. Installation and Setup
 
@@ -379,14 +388,14 @@ data/
 
 ### Output File Description
 
-| File / Directory | Description                                    |
-| ---------------- | ---------------------------------------------- |
-| `profile.json`   | Available profile information                  |
-| `posts.json`     | Extracted post records                         |
-| `reels.json`     | Reel metadata and video extraction information |
-| `media/reels/`   | Downloaded Reel thumbnails                     |
-| `media/videos/`  | Successfully downloaded video files            |
-| Checkpoint files | Saved crawling progress, when generated        |
+| File / Directory | Description |
+|---|---|
+| `profile.json` | Available profile information |
+| `posts.json` | Extracted post records |
+| `reels.json` | Reel metadata and video extraction information |
+| `media/reels/` | Downloaded Reel thumbnails |
+| `media/videos/` | Successfully downloaded video files |
+| Checkpoint files | Saved crawling progress, when generated |
 
 ### Metadata and Media Relationship
 
@@ -456,20 +465,74 @@ du -sh data/profiles
 
 ### Final Execution Summary
 
-Update the following table after the final successful eight-profile run. Use actual execution logs and generated files rather than estimates.
+The following results were obtained from the final reported crawl execution across all eight configured Facebook profiles.
 
-| Metric                          |           Final Result |
-| ------------------------------- | ---------------------: |
-| Configured profiles             |                      8 |
-| Successfully processed profiles | Update after final run |
-| Failed profiles                 | Update after final run |
-| Posts collected                 | Update after final run |
-| Reel metadata records           | Update after final run |
-| Thumbnail images downloaded     | Update after final run |
-| Videos downloaded               | Update after final run |
-| Video download failures         | Update after final run |
+#### Profile Processing
 
-**Result interpretation:** Discovered Reel records, unique direct video candidates, and successfully downloaded video files are different measurements. They should be reported separately.
+| Metric | Result |
+|---|---:|
+| Total profiles | 8 |
+| Successfully processed profiles | 8 |
+| Failed profiles | 0 |
+| Profile processing success rate | 100% |
+
+#### Discovered Records
+
+| Metric | Result |
+|---|---:|
+| Posts records returned | 3 |
+| Reel grid records returned | 591 |
+
+#### Reel Thumbnail Image Downloads
+
+| Metric | Result |
+|---|---:|
+| Images downloaded during this run | 80 |
+| Images failed | 0 |
+| Images already available | 511 |
+| Total Reel image records processed | 591 |
+
+#### Reel Video Downloads
+
+| Metric | Result |
+|---|---:|
+| Videos downloaded during this run | 568 |
+| Videos failed | 0 |
+| Videos already available | 15 |
+| Reels without direct video URL | 8 |
+| Total Reel records accounted for | 591 |
+
+#### Result Interpretation
+
+- All eight configured profiles were processed successfully, with zero profile-level failures.
+- The crawler returned 591 Reel grid records and 3 Posts records.
+- The image downloader downloaded 80 thumbnail images. Another 511 images were already available locally.
+- The video downloader successfully downloaded 568 videos during the reported execution.
+- Another 15 video files were already available locally and were skipped.
+- Eight Reels did not expose an accessible direct video URL.
+- No video download failures were reported.
+
+The video status categories account for all 591 discovered Reel records:
+
+**568 downloaded + 15 already available + 8 without direct video URL = 591.**
+
+Similarly, the thumbnail image categories account for all 591 Reel records:
+
+**80 downloaded + 511 already available = 591.**
+
+These figures represent records returned by the visible-range crawler and the download status reported by the application. They do not guarantee complete historical coverage of each Facebook profile.
+
+Newly downloaded and previously available files are reported separately to avoid double-counting.
+
+### Automated Testing
+
+Run the automated test suite:
+
+```bash
+python -m pytest tests/ -q
+```
+
+The command reports the current test results. The final passing test count should be recorded here after the final test execution.
 
 ## 10. Key Engineering Decisions
 
@@ -489,13 +552,13 @@ Metadata extraction and media downloading are implemented as separate components
 
 Profile, post, and Reel identifiers help prevent duplicate records when dynamically rendered content is encountered repeatedly.
 
-### 10.5 Selecting One Video per Reel
+### 10.5 Video URL Deduplication and Selection
 
 A single Reel can generate multiple network requests, including repeated requests and different video renditions.
 
-The extractor records unique candidates and selects one direct video URL for the downloader. The downloader is designed to save at most one video file per Reel.
+The extractor records unique candidates and the downloader processes a selected direct video URL rather than treating every captured network request as a separate Reel.
 
-This prevents multiple renditions of the same Reel from being counted as separate downloaded videos.
+This approach reduces unnecessary duplicate downloads and keeps downloaded media organized by Reel identifier.
 
 ### 10.6 Checkpoint-Based Recovery
 
@@ -505,6 +568,12 @@ Progress checkpoints help reduce repeated work after interruptions. Recovery is 
 
 Profile extraction, post extraction, Reel extraction, and media downloading are handled separately to reduce the impact of individual failures on the overall workflow.
 
+### 10.8 Download Status Tracking
+
+The downloader distinguishes between newly downloaded files, previously available files, missing direct URLs, and failed downloads.
+
+This provides a clearer picture of actual media availability and prevents previously downloaded files from being counted as new downloads.
+
 ## 11. Known Limitations
 
 The current implementation has the following limitations:
@@ -513,12 +582,14 @@ The current implementation has the following limitations:
 2. **Partial extraction:** Some profile or post fields may not be visible or available during a crawl.
 3. **Historical coverage:** Scroll limits and stalled feeds mean the crawler cannot guarantee complete historical content collection.
 4. **Profile access:** Some profiles or sections may require authentication or may not expose the expected content.
-5. **Video URL availability:** Direct video URLs are not guaranteed to be exposed by every Reel page.
+5. **Video URL availability:** Direct video URLs are not guaranteed to be exposed by every Reel page. In the final reported execution, 8 Reel records had no accessible direct video URL.
 6. **Streaming formats:** HLS or DASH manifests are detected separately and are not automatically equivalent to downloadable MP4 files.
 7. **Signed URL expiration:** Direct video URLs may expire or become inaccessible before downloading.
 8. **Video quality selection:** The current candidate-selection strategy does not guarantee that the highest-resolution rendition is selected.
 9. **Recovery precision:** Checkpoint restoration is best-effort rather than exact browser-state restoration.
-10. **Scale validation:** The project supports multiple configured profiles, but large-scale throughput and concurrent crawling have not been comprehensively benchmarked.
+10. **Scale validation:** The project was executed across eight configured profiles, but large-scale throughput and concurrent crawling have not been comprehensively benchmarked.
+
+The final execution demonstrates successful processing of the assigned eight profiles. It should not be interpreted as proof of production-scale performance across tens of thousands of profiles or videos.
 
 ## 12. Scalability Considerations
 
@@ -528,7 +599,7 @@ Potential improvements include:
 
 - Introducing a task queue for profile-level workloads.
 - Separating browser workers from data-processing workers.
-- Implementing controlled concurrency and rate limiting.
+- Implementing controlled concurrency and appropriate rate limits.
 - Moving to centralized persistent storage for larger datasets.
 - Improving retry strategies and failure tracking.
 - Adding structured logging and monitoring.
@@ -553,13 +624,15 @@ Public visibility does not automatically grant permission to redistribute collec
 
 ## 14. Assignment Deliverables
 
-| Deliverable    | Description                                                                          |
-| -------------- | ------------------------------------------------------------------------------------ |
-| Source code    | GitHub repository containing the implementation and documentation                    |
-| Crawled data   | Structured JSON metadata and authorized downloaded media for the assigned profiles   |
+The project submission consists of three components:
+
+| Deliverable | Description |
+|---|---|
+| Source code | GitHub repository containing the implementation and documentation |
+| Crawled data | Structured JSON metadata and authorized downloaded media for the eight assigned profiles |
 | Demo recording | End-to-end demonstration of the crawler running on one profile, maximum five minutes |
 
-### Data Packaging
+### Crawled Data Archive
 
 The generated data is stored under:
 
@@ -573,7 +646,7 @@ To package the output locally:
 zip -r crawled_data_all_profiles.zip data/profiles/
 ```
 
-The archive preserves the profile directory structure and contains the available JSON files and downloaded media.
+The archive preserves the profile directory structure and contains the available JSON metadata and downloaded media.
 
 Share the archive separately through the submission channel approved by the assignment team. Do not publicly publish scraped personal information or media without appropriate authorization.
 
