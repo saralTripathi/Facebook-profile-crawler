@@ -14,13 +14,11 @@ import certifi
 
 
 def safe_filename(value):
-    """Convert an ID into a filesystem-safe filename."""
     value = str(value or "unknown")
     return re.sub(r"[^a-zA-Z0-9_-]", "_", value)
 
 
 def get_video_extension(content_type, url):
-    """Determine the video file extension."""
     if content_type:
         extension = mimetypes.guess_extension(
             content_type.split(";")[0].strip()
@@ -29,8 +27,7 @@ def get_video_extension(content_type, url):
         if extension:
             return extension
 
-    path = urlparse(url).path
-    extension = Path(path).suffix.lower()
+    extension = Path(urlparse(url).path).suffix.lower()
 
     if extension in (".mp4", ".mov", ".webm", ".m4v"):
         return extension
@@ -39,8 +36,6 @@ def get_video_extension(content_type, url):
 
 
 def download_video(url, destination, ssl_context):
-    """Download an accessible direct video URL safely."""
-
     request = Request(
         url,
         headers={
@@ -69,16 +64,9 @@ def download_video(url, destination, ssl_context):
                 f"URL did not return video content: {content_type}"
             )
 
-        extension = get_video_extension(
-            content_type,
-            url,
-        )
-
+        extension = get_video_extension(content_type, url)
         destination = destination.with_suffix(extension)
-        destination.parent.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
+        destination.parent.mkdir(parents=True, exist_ok=True)
 
         temporary_path = None
 
@@ -107,25 +95,46 @@ def download_video(url, destination, ssl_context):
         except Exception:
             if temporary_path and temporary_path.exists():
                 temporary_path.unlink()
-
             raise
 
     return destination
 
 
+def get_selected_video_url(reel):
+    """
+    Get only one URL for a Reel.
+
+    Supports both the new extractor output and existing reels.json data.
+    """
+
+    selected_url = reel.get("selected_video_url")
+
+    if selected_url:
+        return selected_url
+
+    videos = reel.get("videos", [])
+
+    if isinstance(videos, list):
+        for video in videos:
+            if isinstance(video, dict) and video.get("url"):
+                return video["url"]
+
+    candidates = reel.get("direct_video_candidates", [])
+
+    if isinstance(candidates, list):
+        for candidate in candidates:
+            if isinstance(candidate, dict) and candidate.get("url"):
+                return candidate["url"]
+
+    return None
+
+
 def download_reel_videos(profile_dir, limit=None):
     """
-    Download videos only when reels.json contains direct video URLs.
+    Download at most one direct video per Reel.
 
-    Expected structure:
-    {
-        "reel_id": "...",
-        "videos": [
-            {
-                "url": "https://example.com/video.mp4"
-            }
-        ]
-    }
+    Output:
+        media/videos/<reel_id>/video.mp4
     """
 
     profile_dir = Path(profile_dir)
@@ -159,9 +168,13 @@ def download_reel_videos(profile_dir, limit=None):
     processed = 0
 
     for reel in reels:
-
         if limit is not None and processed >= limit:
             break
+
+        if not isinstance(reel, dict):
+            result["failed"] += 1
+            processed += 1
+            continue
 
         reel_id = safe_filename(
             reel.get("reel_id")
@@ -169,87 +182,71 @@ def download_reel_videos(profile_dir, limit=None):
             or reel.get("post_id")
         )
 
-        videos = reel.get("videos", [])
+        video_url = get_selected_video_url(reel)
 
-        if not isinstance(videos, list) or not videos:
+        if not video_url:
+            reel["download_status"] = "no_direct_url"
             result["no_video_url"] += 1
+            processed += 1
             continue
 
-        for video_index, video in enumerate(videos, start=1):
+        video_dir = (
+            profile_dir / "media" / "videos" / reel_id
+        )
+        video_dir.mkdir(parents=True, exist_ok=True)
 
-            if limit is not None and processed >= limit:
-                break
+        # Reuse an existing valid video rather than downloading again.
+        existing_files = [
+            path for path in video_dir.glob("video.*")
+            if path.is_file() and path.stat().st_size > 0
+        ]
 
-            if not isinstance(video, dict):
-                result["failed"] += 1
-                continue
+        if existing_files:
+            existing_file = existing_files[0]
 
-            video_url = video.get("url")
+            reel["local_video_path"] = str(existing_file)
+            reel["download_status"] = "downloaded"
+            reel["downloaded_bytes"] = existing_file.stat().st_size
 
-            if not video_url:
-                video["download_status"] = "no_direct_url"
-                result["no_video_url"] += 1
-                continue
+            result["skipped"] += 1
+            processed += 1
+            continue
 
-            destination = (
-                profile_dir
-                / "media"
-                / "videos"
-                / reel_id
-                / f"video_{video_index}"
+        destination = video_dir / "video.mp4"
+
+        result["attempted"] += 1
+        processed += 1
+
+        try:
+            downloaded_path = download_video(
+                video_url,
+                destination,
+                ssl_context,
             )
 
-            local_path = video.get("local_path")
+            reel["local_video_path"] = str(downloaded_path)
+            reel["download_status"] = "downloaded"
+            reel["downloaded_bytes"] = (
+                downloaded_path.stat().st_size
+            )
+            reel.pop("download_error", None)
 
-            if local_path:
-                existing_file = Path(local_path)
+            result["downloaded"] += 1
 
-                if (
-                    existing_file.exists()
-                    and existing_file.stat().st_size > 0
-                ):
-                    video["download_status"] = "downloaded"
-                    result["skipped"] += 1
-                    processed += 1
-                    continue
+            print(f"Downloaded video: {downloaded_path}")
 
-            result["attempted"] += 1
-            processed += 1
+            time.sleep(2)
 
-            try:
-                downloaded_path = download_video(
-                    video_url,
-                    destination,
-                    ssl_context,
-                )
+        except Exception as error:
+            reel["download_status"] = "failed"
+            reel["download_error"] = str(error)
 
-                video["local_path"] = str(downloaded_path)
-                video["download_status"] = "downloaded"
-                video["downloaded_bytes"] = (
-                    downloaded_path.stat().st_size
-                )
-                video.pop("download_error", None)
+            result["failed"] += 1
 
-                result["downloaded"] += 1
+            print(
+                f"Video download failed for {reel_id}: {error}"
+            )
 
-                print(
-                    f"Downloaded video: {downloaded_path}"
-                )
-
-                # Small delay between downloads.
-                time.sleep(2)
-
-            except Exception as error:
-                video["download_status"] = "failed"
-                video["download_error"] = str(error)
-
-                result["failed"] += 1
-
-                print(
-                    f"Video download failed for {reel_id}: {error}"
-                )
-
-    # Save updated download information.
     with reels_file.open("w", encoding="utf-8") as file:
         json.dump(
             reels,

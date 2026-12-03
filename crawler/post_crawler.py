@@ -5,6 +5,7 @@ from urllib.parse import urlsplit, urlunsplit, parse_qs, urlencode
 from config import DATABASE_URL
 from extractors.post_extractor import PostExtractor
 from extractors.reel_grid_extractor import ReelGridExtractor
+from extractors.video_extractor import VideoExtractor
 from storage.checkpoint import CheckpointManager
 from storage.database import DatabaseManager
 from storage.json_exporter import JSONExporter
@@ -358,6 +359,126 @@ class PostCrawler:
         if self.section == "posts":
             return self.extract_visible_posts()
         return self.extract_visible_reels()
+
+    def enrich_reel_video_urls(self, reels, max_reels=None, wait_ms=5000):
+        """Visit Reel permalinks and capture exposed media URLs.
+
+        By default, inspect every Reel record discovered by the grid crawler.
+        Pass max_reels to limit work for a diagnostic run.
+
+        This is deliberately separate from grid scrolling. It only records
+        direct media URLs exposed by the rendered page/network; it does not
+        bypass login walls, protected streams, or other access controls.
+        """
+        if not reels:
+            print("No Reel records available for video detail extraction.")
+            return {"checked": 0, "direct_urls": 0, "statuses": {}}
+
+        original_url = self.profile_url
+        checked = 0
+        direct_url_count = 0
+        statuses = {}
+
+        candidates = [
+            reel for reel in reels
+            if isinstance(reel, dict) and reel.get("permalink")
+        ]
+        if max_reels is not None:
+            candidates = candidates[:max_reels]
+
+        print("\n========== INDIVIDUAL REEL VIDEO EXTRACTION ==========")
+        print("Reels selected for detail inspection:", len(candidates))
+
+        try:
+            for reel in candidates:
+                reel_url = reel.get("permalink")
+                reel_id = reel.get("post_id") or reel.get("reel_id") or "unknown"
+                extractor = VideoExtractor(self.page)
+
+                try:
+                    print("\nInspecting Reel:", reel_id)
+                    self.page.goto(
+                        reel_url,
+                        wait_until="domcontentloaded",
+                        timeout=60000,
+                    )
+                    self.page.wait_for_timeout(wait_ms)
+                    self.check_access()
+
+                    extraction = extractor.extract()
+                    direct_candidates = extraction.get(
+                        "direct_video_candidates", []
+                    )
+
+                    # The downloader expects a list of {"url": ...} objects.
+                    reel["videos"] = [
+                        {
+                            "url": item["url"],
+                            "media_type": item.get("media_type"),
+                            "source": "rendered_page_or_network",
+                        }
+                        for item in direct_candidates
+                        if item.get("url")
+                    ]
+                    reel["video_extraction_status"] = extraction.get(
+                        "video_extraction_status"
+                    )
+                    reel["video_element_metadata"] = extraction.get(
+                        "videos", []
+                    )
+                    reel["network_media_candidates"] = extraction.get(
+                        "network_media_candidates", []
+                    )
+
+                    checked += 1
+                    direct_url_count += len(reel["videos"])
+                    status = reel["video_extraction_status"]
+                    statuses[status] = statuses.get(status, 0) + 1
+
+                    print(
+                        "Reel {}: status={} direct_urls={}".format(
+                            reel_id, status, len(reel["videos"])
+                        )
+                    )
+
+                    # Persist after each Reel so an interruption loses little work.
+                    self.json_exporter.export_posts(
+                        reels, filename="reels.json"
+                    )
+
+                except Exception as error:
+                    reel["videos"] = reel.get("videos", [])
+                    reel["video_extraction_status"] = "extraction_error"
+                    reel["video_extraction_error"] = str(error)
+                    print("Could not inspect Reel {}: {}".format(reel_id, error))
+                finally:
+                    extractor.close()
+
+        finally:
+            # Restore the profile Reels tab for any subsequent page operations.
+            if original_url:
+                try:
+                    self.page.goto(
+                        original_url,
+                        wait_until="domcontentloaded",
+                        timeout=60000,
+                    )
+                    self.page.wait_for_timeout(1500)
+                except Exception as error:
+                    print("Could not restore profile Reels page:", error)
+
+            self.json_exporter.export_posts(reels, filename="reels.json")
+
+        print("\nReels inspected:", checked)
+        print("Direct video URLs captured:", direct_url_count)
+        print("Extraction statuses:", statuses)
+        print("======================================================")
+
+        return {
+            "checked": checked,
+            "direct_urls": direct_url_count,
+            "statuses": statuses,
+        }
 
     # ---------------------------------------------------------
     # Scrolling

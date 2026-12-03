@@ -160,6 +160,17 @@ def main():
 
                 print("Reel grid records in reels.json:", reel_count)
 
+                # Inspect every Reel discovered for this profile.
+                # This covers all configured profiles; grid discovery itself
+                # remains subject to max_scrolls above.
+                video_extraction_result = post_crawler.enrich_reel_video_urls(
+                    reels,
+                    max_reels=None,
+                    wait_ms=5000,
+                )
+                print("Individual Reels inspected:", video_extraction_result["checked"])
+                print("Direct video URLs captured:", video_extraction_result["direct_urls"])
+
                 # -------------------------------------
                 # 4. DOWNLOAD REEL THUMBNAIL IMAGES
                 # -------------------------------------
