@@ -574,21 +574,36 @@ The downloader distinguishes between newly downloaded files, previously availabl
 
 This provides a clearer picture of actual media availability and prevents previously downloaded files from being counted as new downloads.
 
-## 11. Known Limitations
+## Known Limitations and Incomplete Extraction
 
-The current implementation has the following limitations:
+The crawler successfully processed all 8 assigned Facebook profiles and extracted 591 Reel metadata records along with their corresponding thumbnails.
 
-1. **Dynamic page structure:** Facebook may change its layout, HTML structure, selectors, and content-loading behaviour.
-2. **Partial extraction:** Some profile or post fields may not be visible or available during a crawl.
-3. **Historical coverage:** Scroll limits and stalled feeds mean the crawler cannot guarantee complete historical content collection.
-4. **Profile access:** Some profiles or sections may require authentication or may not expose the expected content.
-5. **Video URL availability:** Direct video URLs are not guaranteed to be exposed by every Reel page. In the final reported execution, 8 Reel records had no accessible direct video URL.
-6. **Streaming formats:** HLS or DASH manifests are detected separately and are not automatically equivalent to downloadable MP4 files.
-7. **Signed URL expiration:** Direct video URLs may expire or become inaccessible before downloading.
-8. **Video quality selection:** The current candidate-selection strategy does not guarantee that the highest-resolution rendition is selected.
-9. **Recovery precision:** Checkpoint restoration is best-effort rather than exact browser-state restoration.
-10. **Scale validation:** The project was executed across eight configured profiles, but large-scale throughput and concurrent crawling have not been comprehensively benchmarked.
+However, some information could not be completely extracted because of the limitations of Facebook's dynamic content delivery and publicly accessible network responses.
 
+### 1. Posts Coverage
+- Only 3 post records were returned across the 8 profiles during the execution.
+- The crawler's visible-range extraction does not guarantee complete historical post coverage.
+- Older or dynamically loaded posts may not have been accessible during the crawl.
+
+### 2. Video Downloads
+- The downloaded archive contains 935 MP4 files.
+- Inspection indicates that some files are fragmented MP4 responses or stream segments rather than independently playable videos.
+- Multiple video-related network responses may correspond to the same Reel.
+- Therefore, the number of MP4 files should not be interpreted as the number of unique, complete Reel videos.
+- Some Reels did not expose an accessible direct video URL.
+
+### 3. Platform and Access Limitations
+- Facebook dynamically loads content and may restrict access to certain profile information or media.
+- Video URLs may be temporary, signed, or delivered through segmented streaming.
+- Extraction results depend on the content visible and accessible during execution.
+
+### 4. Future Improvements
+- Implement proper fragmented-stream reconstruction.
+- Improve identification and deduplication of video renditions.
+- Expand post-feed recovery and historical coverage.
+- Add automated video integrity and playback validation.
+
+**Transparency note:** The submitted dataset represents the content successfully collected during the execution, not a guarantee of complete historical profile data or fully playable video coverage.
 The final execution demonstrates successful processing of the assigned eight profiles. It should not be interpreted as proof of production-scale performance across tens of thousands of profiles or videos.
 
 ## 12. Scalability Considerations
